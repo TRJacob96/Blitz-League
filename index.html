@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Blitz League</title>
+<meta name="google-adsense-account" content="ca-pub-2576949936882985">
+<!-- Google AdSense. data-adbreak-test="on" = Google test ads while waiting for approval: delete that part (and set test: false below) once approved -->
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2576949936882985" crossorigin="anonymous" data-adbreak-test="on"></script>
 <script>
 /* ===================== BLITZ LEAGUE CONFIG =====================
    Google sign-in: paste your OAuth Web Client ID between the quotes, e.g.
@@ -31,8 +34,16 @@ window.CS_CONFIG = {
                'google' = Google H5 Games Ads (AdSense). Put your publisher ID in client, e.g. 'ca-pub-1234567890123456'
                'off'    = hide the Free Drop card
      test: true shows Google's mock ads (no real ads / no earnings). Set false only after AdSense approves you.
-     dailyDrops: how many free drops each player can earn per day */
-  ads: { provider: 'test', client: '', test: true, dailyDrops: 3, childDirected: false },
+     dailyDrops: how many free drops each player can earn per day
+     MATCH ADS (a short ad when a match is starting; the match starts when it ends)
+     matchAds: true/false.  matchGap: at least this many seconds between match ads per player
+     (Google also skips ads on its own when it has none ready, so not every player gets one).
+     waitMax: online, the longest (seconds) a match waits for players who are watching an ad
+     ARENA AD BOARDS: the boards around the pitch rotate through these. Each one is
+     { text: 'BIG WORDS', sub: 'small line', color: '#ff8a1f' } or { img: 'sponsor.png' } (1024x256 image,
+     uploaded next to index.html). Leave boards empty to use the built-in Blitz League ones. */
+  ads: { provider: 'google', client: 'ca-pub-2576949936882985', test: true, dailyDrops: 3, childDirected: false,
+         matchAds: true, matchGap: 90, waitMax: 45, boards: [] },
   /* childDirected: true = tell Google your players are mostly kids under 13 (COPPA): no personalised ads */
   privacyUrl: 'https://game.trjacob.me/privacy.html' /* link shown on the main menu; AdSense requires a privacy policy */
 };
@@ -50,6 +61,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .fd-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.fd-sub{font-size:12px;color:#dfe8ff}.fd-meta{font-size:11px;color:#8fa3c0}
 .fd-steps{display:flex;align-items:center;gap:5px}.fd-steps i{width:28px;height:7px;border-radius:4px;background:rgba(255,255,255,.15)}.fd-steps i.on{background:linear-gradient(90deg,#ffd36b,#ff8a1e);box-shadow:0 0 8px rgba(255,154,46,.8)}.fd-steps span{font-size:11px;font-weight:800;color:#ffd36b;margin-left:4px}
 #fdWatch{flex:0 0 auto;white-space:nowrap}
+#adWait{position:absolute;top:24%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;background:rgba(8,12,24,.78);border:1px solid rgba(255,154,46,.45);color:#fff;font-weight:800;font-size:15px;letter-spacing:.02em;white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,.45);backdrop-filter:blur(6px);z-index:6}
+#adWait i{width:14px;height:14px;border-radius:50%;border:3px solid rgba(255,154,46,.3);border-top-color:#ff9a2e;animation:adspin .8s linear infinite}
+#adWait b{color:#ffb35c}
+@keyframes adspin{to{transform:rotate(360deg)}}
+#adOv.match .ad-tag{background:#ff9a2e}
 #adOv{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ad-tag{position:absolute;top:14px;left:16px;font-size:11px;font-weight:900;letter-spacing:.2em;color:#0b0e16;background:#ffd23f;border-radius:4px;padding:3px 8px}
 #adClose{position:absolute;top:10px;right:14px;width:40px;height:40px;min-width:0;padding:0;line-height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.15)!important;color:#fff;font-size:24px;cursor:pointer;box-shadow:none;transform:none}
@@ -492,6 +508,7 @@ body.touchdev #speed{right:auto;left:max(70px,env(safe-area-inset-left));top:max
   <div id="speed">0 km/h</div>
   <div id="boost"><div id="boostring"></div><div id="boostnum">33</div><div id="boostlbl">BOOST</div></div>
   <div id="count" class="hidden">3</div>
+  <div id="adWait" class="hidden"><i></i><span id="adWaitTx">Waiting for players</span></div>
   <div id="replayTag" class="hidden"><b>REPLAY</b><small>Tap / jump to skip</small></div>
   <div id="flash" class="hidden"></div>
   <div id="feed"></div>
@@ -1827,6 +1844,47 @@ function boardTexture() { // perimeter ad boards
   g.fillStyle = '#3d8bff'; g.fillRect(0, 0, 512, 4); g.fillRect(0, 60, 512, 4); g.fillStyle = '#ff8a2a'; g.fillRect(512, 0, 512, 4); g.fillRect(512, 60, 512, 4);
   return cv;
 }
+// rotating LED ad boards around the pitch. Each texture holds two 512x128 panels; one texture repeat = 2400 units of board,
+// so a panel shows 1200x300 units: the same 4:1 shape as the 512x128 panel. Sponsor images: 1024x256.
+const DEFAULT_BOARDS = [
+  { logo: true }, { text: 'FREE DROP', sub: 'WATCH 3 ADS · OPEN A DROP', color: '#ffb02e', icon: 'orb' },
+  { text: 'RANKED', sub: 'CLIMB TO BLITZION', color: '#c77dff', icon: 'bolt' }, { text: 'GAME.TRJACOB.ME', sub: 'PLAY FREE · ANY DEVICE', color: '#38c8ff' },
+  { text: 'CLUBS', sub: 'SQUAD UP WITH FRIENDS', color: '#3ddc97', icon: 'star' }, { text: 'TRJACOB96', sub: 'MADE BY', color: '#ff8a1f', subTop: true },
+  { text: 'DEMOLITION', sub: 'BOOST INTO RIVALS AT SPEED', color: '#ff4d4d', icon: 'bolt' }, { logo: true },
+];
+function adPanel(g, x, ad, img) {
+  const W = 512, H = 128, c = ad.color || '#ff8a1f', SQ = 1;
+  g.save(); g.beginPath(); g.rect(x, 0, W, H); g.clip();
+  const bg = g.createLinearGradient(x, 0, x + W, H); bg.addColorStop(0, '#0a1020'); bg.addColorStop(1, '#151d36'); g.fillStyle = bg; g.fillRect(x, 0, W, H);
+  if (img) g.drawImage(img, x, 0, W, H); // sponsor image, 4:1 (e.g. 1024x256)
+  else if (ad.logo) {
+    g.save(); g.translate(x + W / 2, 78); g.scale(SQ, 1); g.font = '900 italic 64px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const a = g.measureText('BLITZ ').width, b = g.measureText('LEAGUE').width, x0 = -(a + b) / 2;
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText('BLITZ ', x0, 0); g.fillStyle = '#ff9a2e'; g.fillText('LEAGUE', x0 + a, 0); g.restore();
+    g.fillStyle = '#38c8ff'; g.fillRect(x + 150, 96, 212, 5);
+  } else {
+    g.fillStyle = c; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 64, 0); g.lineTo(x + 36, H); g.lineTo(x, H); g.fill();
+    g.globalAlpha = 0.22; g.beginPath(); g.moveTo(x + 78, 0); g.lineTo(x + 96, 0); g.lineTo(x + 68, H); g.lineTo(x + 50, H); g.fill(); g.globalAlpha = 1;
+    let tx = x + 108;
+    if (ad.icon) { // small emblem in a ring
+      const cx = x + 140, cy = 64; g.strokeStyle = c; g.lineWidth = 5; g.beginPath(); g.ellipse(cx, cy, 26 * SQ, 30, 0, 0, 6.283); g.stroke(); g.fillStyle = c;
+      if (ad.icon === 'bolt') { g.beginPath(); g.moveTo(cx + 3, cy - 20); g.lineTo(cx - 11, cy + 4); g.lineTo(cx - 1, cy + 4); g.lineTo(cx - 4, cy + 20); g.lineTo(cx + 11, cy - 4); g.lineTo(cx + 1, cy - 4); g.closePath(); g.fill(); }
+      else if (ad.icon === 'star') { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 7 : 17, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(cx + Math.cos(a) * r * SQ * 1.1, cy + Math.sin(a) * r); } g.closePath(); g.fill(); }
+      else { const rg = g.createRadialGradient(cx - 4, cy - 6, 2, cx, cy, 18); rg.addColorStop(0, '#fff6d0'); rg.addColorStop(1, c); g.fillStyle = rg; g.beginPath(); g.ellipse(cx, cy, 16 * SQ, 18, 0, 0, 6.283); g.fill(); }
+      tx = x + 182;
+    }
+    const room = (x + W - 18 - tx) / SQ, fit = (txt, size, weight) => { let f = size; do { g.font = `${weight} ${f}px Arial Black, Arial, sans-serif`; f -= 2; } while (g.measureText(txt).width > room && f > 14); };
+    const big = String(ad.text || ''), small = String(ad.sub || ''), top = !!ad.subTop;
+    g.save(); g.translate(tx, 0); g.scale(SQ, 1); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    fit(big, 56, '900 italic'); g.fillStyle = '#fff'; g.fillText(big, 0, small ? (top ? 102 : 70) : 84);
+    if (small) { fit(small, 24, '800'); g.fillStyle = c; g.fillText(small, 3, top ? 40 : 104); }
+    g.restore();
+  }
+  g.globalAlpha = 0.14; g.fillStyle = '#000'; for (let yy = 1; yy < H; yy += 4) g.fillRect(x, yy, W, 1); g.globalAlpha = 1; // LED rows
+  g.fillStyle = c; g.fillRect(x, 0, W, 4); g.fillRect(x, H - 4, W, 4);
+  g.restore();
+}
+function adBoardTexture(pair, imgs) { const [cv, g] = canvas(1024, 128); pair.forEach((ad, i) => adPanel(g, i * 512, ad || {}, imgs && imgs[i])); return cv; }
 function screenTexture() { // jumbotron
   const [cv, g] = canvas(512, 192); const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#0b2a6e'); gr.addColorStop(0.5, '#0a1226'); gr.addColorStop(1, '#7a3208'); g.fillStyle = gr; g.fillRect(0, 0, 512, 192);
   g.font = '900 italic 68px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('BLITZ', 256, 70); g.fillStyle = '#ff9a2e'; g.fillText('LEAGUE', 256, 136);
@@ -1856,15 +1914,19 @@ function paletteTexture() { const [cv, g] = canvas(8, 1); ['#ff3b3b', '#ffd23f',
 // things every arena gets: team flags along the walls, ad boards, pennant strings
 function buildExtras(C) {
   const HW = C.ARENA_HW, HL = C.ARENA_HL, GW = C.GOAL_HW;
-  const boards = mk(), flagB = mk(), flagO = mk();
-  const bh = 230, side = HL - 1220;
+  const boards = mk(), boardBase = mk(), flagB = mk(), flagO = mk();
+  const by = 260, bh = 300, side = HL - 1220; // boards sit above the wall ramp so they're visible from the pitch (1200x300 per ad = 4:1)
   const UVr = (L, flip) => flip ? [[L, 1], [0, 1], [0, 0], [L, 0]] : [[0, 1], [L, 1], [L, 0], [0, 0]]; // u runs left→right as seen from the pitch
-  for (const sx of [-1, 1]) quad(boards, [sx * (HW + 30), 0, -side], [sx * (HW + 30), 0, side], [sx * (HW + 30), bh, side], [sx * (HW + 30), bh, -side], [-sx, 0, 0], UVr(2 * side / 2400, sx < 0));
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) { const xa = sx * (GW + 60), xb = sx * 2850, L = Math.abs(xb - xa) / 2400; quad(boards, [xa, 0, sz * (HL + 30)], [xb, 0, sz * (HL + 30)], [xb, bh, sz * (HL + 30)], [xa, bh, sz * (HL + 30)], [0, 0, -sz], UVr(L, sx * sz > 0)); }
+  for (const sx of [-1, 1]) { const X = sx * (HW + 40);
+    quad(boards, [X, by, -side], [X, by, side], [X, by + bh, side], [X, by + bh, -side], [-sx, 0, 0], UVr(2 * side / 2400, sx < 0));
+    quad(boardBase, [X, 0, -side], [X, 0, side], [X, by, side], [X, by, -side], [-sx, 0, 0]); }
+  for (const sz of [-1, 1]) for (const sx of [-1, 1]) { const xa = sx * (GW + 60), xb = sx * 2850, L = Math.abs(xb - xa) / 2400, Z = sz * (HL + 40);
+    quad(boards, [xa, by, Z], [xb, by, Z], [xb, by + bh, Z], [xa, by + bh, Z], [0, 0, -sz], UVr(L, sx * sz > 0));
+    quad(boardBase, [xa, 0, Z], [xb, 0, Z], [xb, by, Z], [xa, by, Z], [0, 0, -sz]); }
   const feather = (m, x, z, nx, nz) => { // a curved "feather" banner on a pole
-    const w = 120, h = 560, tx = -nz, tz = nx; const P = (u, v) => [x + tx * (u - 0.5) * w + nx * Math.sin(v * 2.2) * 40, 40 + v * h, z + tz * (u - 0.5) * w + nz * Math.sin(v * 2.2) * 40];
+    const w = 120, h = 560, tx = -nz, tz = nx; const P = (u, v) => [x + tx * (u - 0.5) * w + nx * Math.sin(v * 2.2) * 40, 330 + v * h, z + tz * (u - 0.5) * w + nz * Math.sin(v * 2.2) * 40];
     for (let i = 0; i < 4; i++) { const v0 = i / 4, v1 = (i + 1) / 4, wt = 1 - v1 * 0.35; quad(m, P(0, v0), P(1 - (1 - wt) * 0.5, v0), P(1 - (1 - wt) * 0.5, v1), P(0, v1), [nx, 0, nz]); }
-    box(m, x + tx * -w * 0.5, 320, z + tz * -w * 0.5, 6, 320, 6);
+    box(m, x + tx * -w * 0.5, 460, z + tz * -w * 0.5, 6, 460, 6);
   };
   for (const sx of [-1, 1]) for (let z = -side + 300; z <= side - 300; z += 640) if (Math.abs(z) > 500) feather(z < 0 ? flagB : flagO, sx * (HW + 260), z, -sx, 0);
   for (const sz of [-1, 1]) for (const sx of [-1, 1]) for (let x = GW + 420; x < 2700; x += 640) feather(sz < 0 ? flagB : flagO, sx * x, sz * (HL + 260), 0, -sz);
@@ -1874,7 +1936,7 @@ function buildExtras(C) {
     quad(pen, p, [p[0] + d[0], p[1], p[2] + d[2]], [p[0] + d[0] * 0.5, p[1] - 130, p[2] + d[2] * 0.5], [p[0] + d[0] * 0.5, p[1] - 130, p[2] + d[2] * 0.5], [0, 0, 1], uv); } };
   for (const sx of [-1, 1]) string([sx * (HW + 1200), 3300, -HL - 1500], [sx * (HW + 1200), 3300, HL + 1500], 500, 60);
   for (const sz of [-1, 1]) string([-HW - 1200, 3300, sz * (HL + 1500)], [HW + 1200, 3300, sz * (HL + 1500)], 420, 40);
-  return { boards: FM(boards), flagB: FM(flagB), flagO: FM(flagO), pennants: FM(pen) };
+  return { boards: FM(boards), boardBase: FM(boardBase), flagB: FM(flagB), flagO: FM(flagO), pennants: FM(pen) };
 }
 
 // per-arena backdrops inspired by classic stadium looks: sunset skyline, alpine park, sunny stadium
@@ -1929,7 +1991,7 @@ function buildScenery(C, kind) {
   return { parts, beams };
 }
 
-root.ARENA = { buildArena, fieldTexture, ballTexture, domeTexture, crowdTexture, graffitiTexture, vividCrowdTexture, boardTexture, screenTexture, windowTexture, mountainTexture, paletteTexture, buildExtras, buildScenery };
+root.ARENA = { DEFAULT_BOARDS, adBoardTexture, buildArena, fieldTexture, ballTexture, domeTexture, crowdTexture, graffitiTexture, vividCrowdTexture, boardTexture, screenTexture, windowTexture, mountainTexture, paletteTexture, buildExtras, buildScenery };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // ================= Blitz League rank emblems (smooth vector art) =================
@@ -2265,6 +2327,7 @@ async function loadAssets() {
   A.crowdTex = R.texFromImage(ARENA.crowdTexture(), true);
   A.crowdTexB = R.texFromImage(ARENA.vividCrowdTexture(0), true); A.crowdTexO = R.texFromImage(ARENA.vividCrowdTexture(1), true);
   A.boardTex = R.texFromImage(ARENA.boardTexture(), true);
+  buildBoardReel();
   A.sceneTex = { winDay: R.texFromImage(ARENA.windowTexture(true), true), winNight: R.texFromImage(ARENA.windowTexture(false), true), mountain: R.texFromImage(ARENA.mountainTexture()), screen: R.texFromImage(ARENA.screenTexture()), palette: R.texFromImage(ARENA.paletteTexture()) };
   { const ex = ARENA.buildExtras(C); A.extras = {}; for (const k in ex) A.extras[k] = upMesh(ex[k]); }
   A.scenery = {};
@@ -2516,6 +2579,13 @@ const MUTATORS = [
 const defaultMut = () => Object.fromEntries(MUTATORS.map(m => [m[0], m[2][0]]));
 const LENGTHS = { '5 min': 300, '3 min': 180, '10 min': 600, Unlimited: Infinity };
 const SPEEDS = { default: 1, 'slo-mo': 0.6, 'time warp': 1.35 };
+function buildBoardReel() { // arena ad boards: your sponsors from the config, or the built-in Blitz League ones
+  const list = (ADS.boards && ADS.boards.length ? ADS.boards : ARENA.DEFAULT_BOARDS).slice(0, 16);
+  const make = imgs => { const reel = []; for (let k = 0; k < Math.ceil(list.length / 2); k++) { const i = 2 * k, j = (2 * k + 1) % list.length; try { reel.push(R.texFromImage(ARENA.adBoardTexture([list[i], list[j]], imgs && [imgs[i], imgs[j]]), true)); } catch (e) { } } if (reel.length) A.boardReel = reel; };
+  make(null); if (!list.some(a => a && a.img)) return; // text boards are ready now; sponsor images swap in once loaded
+  const load = src => new Promise(r => { if (!src) return r(null); const im = new Image(); im.crossOrigin = 'anonymous'; const t = setTimeout(() => r(null), 6000); im.onload = () => { clearTimeout(t); r(im); }; im.onerror = () => { clearTimeout(t); r(null); }; im.src = src; });
+  Promise.all(list.map(a => load(a && a.img))).then(make);
+}
 function startMode(mode) { // offline quick start (free play / bot match) using the saved offline lobby settings
   const off = settings.offline || {};
   startMatch({ mode: mode === 'free' ? 'free' : 'bots', size: mode === 'free' ? 1 : +mode[0], arena: off.arena || 'dome', mut: Object.assign(defaultMut(), off.mut || {}), diff: settings.diff });
@@ -2557,8 +2627,15 @@ function startMatch(o) {
   document.body.classList.toggle('free', G.mode === 'free');
   $('scoreboard').classList.toggle('hidden', G.mode === 'free'); $('freehint').classList.toggle('hidden', G.mode !== 'free');
   $('freehint').textContent = 'FREE PLAY · ' + THEMES[G.themeId].name.toUpperCase();
-  if (!G.online || G.online.host) beginKickoff(true); else { G.state = 'countdown'; G.stateTime = -99; w.ballFrozen = true; }
-  G.countHold = G.online ? 0 : 1.3; showMatchLoad(o); // offline: the countdown waits for the loading card
+  G.adHold = false; G.adWait = !!G.online; setAdWait('');
+  if (!G.online) beginKickoff(true); // online: everyone waits (in kickoff spots) until all players' match ads are done, then the host kicks off
+  else { w.kickoff(Math.random, [0, 1, 2, 3, 4]); G.state = 'countdown'; G.stateTime = -999; w.ballFrozen = true; }
+  G.countHold = G.online ? 0 : 1.3;
+  const ad = o.mode !== 'free' && (o.online ? !!o.online.ad : Ads.wantMatchAd());
+  if (ad) { // a short ad before the match; the match starts when it's over
+    G.adHold = true;
+    Ads.interstitial('match_start').then(() => { G.adHold = false; if (G.cfg !== o) return; if (G.online) netAdDone(); else G.countHold = 1.3; showMatchLoad(o); });
+  } else showMatchLoad(o); // offline: the countdown waits for the loading card
   audio.init();
 }
 const BOT_NAMES = ['You', 'Bandit', 'Viper', 'Sundown', 'Rex', 'Jester', 'Myrtle'];
@@ -2974,6 +3051,7 @@ function flash(t, color, sub) { const el = $('flash'); el.innerHTML = `<div styl
 function feed(t) { const el = document.createElement('div'); el.className = 'feed'; el.innerHTML = t; $('feed').appendChild(el); setTimeout(() => el.remove(), 3000); }
 function endMatch(remote) {
   if (G.state === 'ended') return;
+  G.adWait = false; setAdWait('');
   if (G.online && G.online.host && !remote) netHostEvent({ t: 'end', score: G.score.slice() });
   G.state = 'ended'; const s = G.score, my = G.player ? G.player.team : 0, win = s[my] > s[1 - my];
   settings.stats.games++; if (win) settings.stats.wins++; else settings.stats.losses++;
@@ -3035,10 +3113,16 @@ function stepGame(dt) {
   const host = !G.online || G.online.host;
   if (G.online) netBeforeStep(dt);
   if (G.state === 'countdown') {
+    if (G.adHold && !G.online) { G.stateTime = 0; $('count').classList.add('hidden'); return; } // offline: frozen until the pre-match ad ends
+    if (G.online && G.adWait) {
+      if (G.online.host && netAdsReady()) { G.adWait = false; setAdWait(''); beginKickoff(true); }
+      else if (G.stateTime < -50) setAdWait(adWaitText());
+    }
     if (G.countHold > 0) { G.countHold -= dt; G.stateTime = 0; }
     if (G.stateTime < -50) { $('count').textContent = ''; $('flash').classList.add('hidden'); for (const c of w.cars) if (c.remote) c.netStep(dt); return; } // waiting for the host
     const left = 3 - G.stateTime; $('count').textContent = left > 0 ? Math.ceil(left) : ''; $('count').classList.toggle('hidden', left <= 0);
     if (left <= 0) { G.state = 'play'; G.stateTime = 0; w.ballFrozen = false; flashGo(); }
+    if (G.adWaitTx) { G.adWait = false; setAdWait(''); } // the host kicked off
     for (const c of w.cars) if (c.remote) c.netStep(dt);
     if (G.online) netAfterStep(dt);
     // let the player pre-hold boost/throttle; no movement
@@ -3289,7 +3373,9 @@ function render(alpha, dt) {
   if (TH.stands !== false) { R.draw(A.standsB, I, { 0: Object.assign({ tex: A.crowdTexB }, M.stands) }); R.draw(A.standsO, I, { 0: Object.assign({ tex: A.crowdTexO }, M.stands) }); R.draw(A.extras.pennants, I, { 0: { color: [1, 1, 1], tex: A.sceneTex.palette, useTex: 2, emis: 0.55, spec: 0.1, cull: false } }); }
   R.draw(A.dome, ds === 1 ? I : M4.fromQPS([0, 0, 0, 1], [0, 0, 0], [ds, ds, ds]), { 0: Object.assign({ tex: A.domeTex }, M.dome) });
   const SC = A.scenery[G.themeId]; if (SC) for (const p of SC.parts) R.draw(p.mesh, I, { 0: p.mat });
-  R.draw(A.extras.boards, I, { 0: { color: [1, 1, 1], tex: A.boardTex, useTex: 2, emis: 0.95, spec: 0.2, cull: false } });
+  { const per = 7, t = performance.now() / 1000, reel = A.boardReel || [A.boardTex], ph = t % per; // LED ad boards rotate every 7 s
+    R.draw(A.extras.boardBase, I, { 0: { color: [0.05, 0.06, 0.1], emis: 0, spec: 0.1, cull: false } });
+    R.draw(A.extras.boards, I, { 0: { color: [1, 1, 1], tex: reel[Math.floor(t / per) % reel.length], useTex: 2, emis: ph < 0.22 ? 0.95 + (0.22 - ph) * 4 : 0.95, spec: 0.2, cull: false } }); }
   R.draw(A.extras.flagB, I, { 0: { color: TEAM_COL[0], emis: 0.85, spec: 0.3, cull: false } }); R.draw(A.extras.flagO, I, { 0: { color: TEAM_COL[1], emis: 0.85, spec: 0.3, cull: false } });
   R.draw(A.rim, I, { 0: M.rim });
   R.draw(A.strip0, I, { 0: { color: TEAM_COL[0], emis: 2.2, spec: 0, cull: false } });
@@ -3487,7 +3573,7 @@ const audio = {
 };
 
 // ---------------- screens / menu ----------------
-function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id); }
+function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('hidden', s.id !== id); if (id) setAdWait(''); }
 function bindMenu() {
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => startMode(b.dataset.mode));
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => menuGo(b.dataset.go));
@@ -3684,7 +3770,8 @@ function openShop(tab) {
   }
 }
 // ---------------- rewarded ads (free drop = 3 ads) ----------------
-const ADS = Object.assign({ provider: 'test', client: '', test: true, dailyDrops: 3 }, (window.CS_CONFIG || {}).ads || {});
+const ADS = Object.assign({ provider: 'test', client: '', test: true, dailyDrops: 3, matchAds: true, matchGap: 90, waitMax: 45, boards: [] }, (window.CS_CONFIG || {}).ads || {});
+const gAdsReady = () => !!(window.adBreak && window.adsbygoogle && window.adsbygoogle.loaded); // Google's ad script loaded (not blocked)
 const Ads = {
   init() {
     if (ADS.provider !== 'google') return;
@@ -3701,26 +3788,52 @@ const Ads = {
     window.adConfig({ preloadAdBreaks: 'on', sound: settings.sound ? 'on' : 'off' });
   },
   pause(on) { try { if (audio.ctx) on ? audio.ctx.suspend() : audio.ctx.resume(); } catch (e) { } G.adPlaying = on; },
+  last: -1e9, // when this player last saw an ad (any kind)
+  wantMatchAd() { return ADS.provider !== 'off' && ADS.matchAds !== false && (performance.now() - Ads.last) / 1000 >= (ADS.matchGap ?? 90); },
+  interstitial(name) { // pre-match ad. Resolves when it's over, or straight away if no ad is ready (Google decides)
+    return new Promise(res => {
+      let done = false; const fin = r => { if (done) return; done = true; Ads.pause(false); res(r); };
+      if (ADS.provider === 'off') return fin('off');
+      if (ADS.provider === 'google') {
+        const noAd = () => ADS.test ? testAd(fin, 'match') : fin('none'); // test period: stand-in ad when Google has none
+        if (!gAdsReady()) return noAd();
+        let started = false, settled = false;
+        window.adBreak({ type: 'next', name, beforeAd: () => { if (settled) return; started = true; Ads.last = performance.now(); Ads.pause(true); }, afterAd: () => Ads.pause(false),
+          adBreakDone: info => { if (started) fin((info && info.breakStatus) || 'viewed'); else if (!settled) { settled = true; noAd(); } } });
+        setTimeout(() => { if (!started && !settled) { settled = true; noAd(); } }, 3500); // no ad showed up: don't hold the match
+        setTimeout(() => fin('timeout'), 75000);
+        return;
+      }
+      testAd(fin, 'match');
+    });
+  },
   reward(name) { // resolves 'viewed' | 'dismissed' | 'unavailable'
     return new Promise(res => {
       if (ADS.provider === 'off') return res('unavailable');
       if (ADS.provider === 'google') {
-        if (!window.adBreak) return res('unavailable');
-        let done = false; const fin = r => { if (!done) { done = true; Ads.pause(false); res(r); } };
-        window.adBreak({ type: 'reward', name, beforeAd: () => Ads.pause(true), afterAd: () => Ads.pause(false),
-          beforeReward: show => show(), adViewed: () => fin('viewed'), adDismissed: () => fin('dismissed'), adBreakDone: () => fin('unavailable') });
+        const noAd = () => ADS.test ? testAd(res) : res('unavailable'); // test period: stand-in ad when Google has none
+        if (!gAdsReady()) return noAd();
+        let done = false, shown = false; const fin = r => { if (done) return; done = true; Ads.pause(false); r === 'none' ? noAd() : res(r); };
+        window.adBreak({ type: 'reward', name, beforeAd: () => { Ads.last = performance.now(); Ads.pause(true); }, afterAd: () => Ads.pause(false),
+          beforeReward: show => { if (done) return; shown = true; show(); }, adViewed: () => fin('viewed'), adDismissed: () => fin('dismissed'), adBreakDone: () => fin('none') });
+        setTimeout(() => { if (!shown) fin('none'); }, 6000);
+        setTimeout(() => fin('none'), 120000);
         return;
       }
       testAd(res);
     });
   },
 };
-function testAd(res) { // stand-in ad so the flow can be tried without an ad account
-  const ov = $('adOv'), bar = $('adBar'), x = $('adClose'), cnt = $('adCount'); let left = 5, done = false;
+function testAd(res, kind) { // stand-in ad so the flow can be tried without an ad account
+  const ov = $('adOv'), bar = $('adBar'), x = $('adClose'), cnt = $('adCount'), match = kind === 'match'; let left = 5, done = false;
+  const label = n => match ? (n > 0 ? 'Match starts in ' + n : 'Starting...') : (n > 0 ? 'Reward in ' + n : 'Reward earned!');
+  ov.classList.toggle('match', match); const line = ov.querySelector('.ad-line'); if (line) line.textContent = match ? 'A short ad plays here, then the match starts.' : 'This is where a real video ad would play.';
+  const small = ov.querySelector('.ad-small'); if (small) small.textContent = ADS.provider === 'google' ? 'Real ads start once Google approves the site.' : "Set ads.provider to 'google' in the config to show real ads.";
+  const tag = ov.querySelector('.ad-tag'); if (tag) tag.innerHTML = ADS.provider === 'google' ? 'AD &middot; PREVIEW' : 'AD &middot; TEST MODE';
   ov.classList.remove('hidden'); bar.style.transition = 'none'; bar.style.width = '0'; void bar.offsetWidth; bar.style.transition = 'width 5s linear'; bar.style.width = '100%';
-  x.classList.add('hidden'); setTimeout(() => x.classList.remove('hidden'), 1000); cnt.textContent = 'Reward in 5'; Ads.pause(true);
+  x.classList.add('hidden'); if (!match) setTimeout(() => x.classList.remove('hidden'), 1000); cnt.textContent = label(5); Ads.pause(true); Ads.last = performance.now();
   const end = r => { if (done) return; done = true; clearInterval(iv); ov.classList.add('hidden'); Ads.pause(false); res(r); };
-  const iv = setInterval(() => { left--; cnt.textContent = left > 0 ? 'Reward in ' + left : 'Reward earned!'; if (left <= 0) setTimeout(() => end('viewed'), 600); }, 1000);
+  const iv = setInterval(() => { left--; cnt.textContent = label(left); if (left <= 0) setTimeout(() => end('viewed'), match ? 300 : 600); }, 1000);
   x.onclick = () => end(left > 0 ? 'dismissed' : 'viewed');
 }
 function adDropState() { const today = new Date().toISOString().slice(0, 10), s = settings.adDrop = settings.adDrop || { n: 0, day: today, got: 0 }; if (s.day !== today) { s.day = today; s.got = 0; } return s; }
@@ -3729,7 +3842,7 @@ function freeDropCard() {
   const s = adDropState(), cap = ADS.dailyDrops, full = s.got >= cap;
   return `<div class="free-drop"><div class="fd-orb"></div><div class="fd-info"><div class="sc-name">FREE DROP</div><div class="fd-sub">Watch 3 short ads to open a free drop</div>
     <div class="fd-steps">${[0, 1, 2].map(i => `<i class="${i < s.n ? 'on' : ''}"></i>`).join('')}<span>${s.n}/3 ads</span></div>
-    <div class="fd-meta">${full ? 'Daily limit reached: come back tomorrow' : `${cap - s.got} free drop${cap - s.got === 1 ? '' : 's'} left today`}${ADS.provider === 'test' ? ' &middot; test ads' : ''}</div></div>
+    <div class="fd-meta">${full ? 'Daily limit reached: come back tomorrow' : `${cap - s.got} free drop${cap - s.got === 1 ? '' : 's'} left today`}${ADS.test ? ' &middot; test ads' : ''}</div></div>
     <button class="buy" id="fdWatch"${full ? ' disabled' : ''}>&#9654; Watch ad</button></div>`;
 }
 async function watchForDrop() {
@@ -4367,8 +4480,9 @@ async function joinMatch(mid) {
   const host = m.host === myUid();
   ON.match = { mid, host, cfg: m.cfg, players, sendT: 0, stateT: 0, lastTouch: -9, subs: [], joinAt: Net.now(), seq: 0 };
   Net.update('users/' + myUid(), { status: (m.cfg.ranked ? 'Ranked ' : 'In ') + (PLAYLISTS[m.cfg.playlist] ? PLAYLISTS[m.cfg.playlist][0] : 'private match') });
-  Net.set(`mlive/${mid}/${myUid()}`, true); Net.onDisconnect(`mlive/${mid}/${myUid()}`);
-  startMatch({ mode: 'online', size: m.cfg.size, arena: m.cfg.arena, mut: m.cfg.mut, players, online: { mid, me: myUid(), host, ranked: m.cfg.ranked }, ranked: m.cfg.ranked, playlist: m.cfg.playlist });
+  const ad = Ads.wantMatchAd(); // 'ad' = watching a pre-match ad: the host waits for us (up to ADS.waitMax)
+  Net.set(`mlive/${mid}/${myUid()}`, ad ? 'ad' : true); Net.onDisconnect(`mlive/${mid}/${myUid()}`);
+  startMatch({ mode: 'online', size: m.cfg.size, arena: m.cfg.arena, mut: m.cfg.mut, players, online: { mid, me: myUid(), host, ranked: m.cfg.ranked, ad }, ranked: m.cfg.ranked, playlist: m.cfg.playlist });
   G.cfg.ranked = m.cfg.ranked; G.cfg.playlist = m.cfg.playlist;
   const S = ON.match.subs;
   S.push(Net.on('mcars/' + mid, v => netCars(v || {})));
@@ -4376,7 +4490,7 @@ async function joinMatch(mid) {
   if (!host) S.push(Net.on('mstate/' + mid, s => { if (s && ON.match) ON.match.state = { s, at: performance.now() }; }));
   S.push(Net.on('mlive/' + mid, live => {
     if (!ON.match) return; // late update after the match closed
-    live = live || {};
+    live = live || {}; ON.match.live = live;
     if (!host && !live[m.host] && ON.match && Net.now() - ON.match.joinAt > 6000 && G.state !== 'ended') { flash('HOST LEFT', '#fff', 'Match ended'); setTimeout(() => { if (G.online) endMatch(true); }, 1500); }
     for (const c of G.world ? G.world.cars : []) if (c.remote && !c.bot && c.netId && !String(c.netId).startsWith('bot')) c.left = !live[c.netId] && Net.now() - ON.match.joinAt > 6000;
   }));
@@ -4386,6 +4500,31 @@ function netLeaveMatch(quit) {
   M.subs.forEach(f => f()); Net.remove(`mlive/${M.mid}/${myUid()}`);
   if (M.host) setTimeout(() => { Net.remove('mcars/' + M.mid); Net.remove('mstate/' + M.mid); Net.remove('mev/' + M.mid); Net.update('matches/' + M.mid, { state: 'ended' }); Net.remove('mlive/' + M.mid); }, quit ? 0 : 8000);
   Net.update('users/' + myUid(), { status: 'In menus' });
+}
+// ---- pre-match ads online: every player's mlive entry is 'ad' while they watch one, true when ready
+function netAdDone() { if (ON.match) Net.set(`mlive/${ON.match.mid}/${myUid()}`, true); }
+const isHumanSlot = p => !p.bot && !String(p.id).startsWith('bot');
+function netAdsReady() { // host: can the match start?
+  const M = ON.match; if (!M) return true;
+  if (G.adHold) return false; // the host's own ad
+  const waited = Net.now() - M.joinAt, live = M.live || {};
+  if (waited > (ADS.waitMax ?? 45) * 1000) return true; // never wait forever
+  for (const p of M.players) {
+    if (!isHumanSlot(p) || p.id === myUid()) continue;
+    const v = live[p.id]; if (v === 'ad') return false; if (!v && waited < 8000) return false; // still joining
+  }
+  return true;
+}
+function adWaitText() {
+  const M = ON.match; if (!M || G.adHold) return '';
+  const live = M.live || {}, me = myUid(), watching = M.players.filter(p => isHumanSlot(p) && p.id !== me && live[p.id] === 'ad').map(p => p.name || 'A player');
+  const left = Math.max(0, Math.ceil((ADS.waitMax ?? 45) - (Net.now() - M.joinAt) / 1000));
+  if (watching.length) return `Waiting for <b>${esc(watching[0])}</b>${watching.length > 1 ? ` +${watching.length - 1}` : ''} to finish an ad${left < 20 ? ` &middot; ${left}s` : ''}`;
+  return 'Waiting for players...';
+}
+function setAdWait(html) {
+  if (G.adWaitTx === html) return; G.adWaitTx = html;
+  const el = $('adWait'); if (!el) return; el.classList.toggle('hidden', !html); if (html) $('adWaitTx').innerHTML = html;
 }
 const R2 = x => Math.round(x * 10) / 10, R4 = x => Math.round(x * 1e4) / 1e4;
 function carPack(c) { return [Net.now(), R2(c.pos[0]), R2(c.pos[1]), R2(c.pos[2]), R4(c.quat[0]), R4(c.quat[1]), R4(c.quat[2]), R4(c.quat[3]), R2(c.vel[0]), R2(c.vel[1]), R2(c.vel[2]), R2(c.angVel[0]), R2(c.angVel[1]), R2(c.angVel[2]),
@@ -4461,7 +4600,7 @@ function netHandleEvent(ev) {
   if (M.host) { _hostBotEv(ev); return; }
   if (ev.t === 'kickoff') {
     w.kickoff(Math.random, ev.ko); G.ballQuat = [0, 0, 0, 1]; G.state = 'countdown'; G.kickoff = true; w.ballFrozen = true; G.replay = null; $('replayTag').classList.add('hidden');
-    G.stateTime = clamp((Net.now() - ev.at) / 1000, 0, 2.9);
+    G.stateTime = clamp((Net.now() - ev.at) / 1000, 0, 2.9); G.adWait = false; setAdWait('');
   }
   if (ev.t === 'goal' && fresh) applyGoal(ev);
   if (ev.t === 'overtime') { G.overtime = true; flash('OVERTIME', '#fff'); }
@@ -4517,7 +4656,7 @@ function frame(now) {
   render(G.world && (!G.paused || G.online) ? clamp(acc / C.TICK, 0, 1) : 1, dt);
   updateHud(); audio.update();
 }
-window.__G = G; window.__startMode = startMode; window.__settings = settings; window.__Bot = Bot;
+window.__G = G; window.__startMode = startMode; window.__settings = settings; window.__Bot = Bot; window.__Ads = Ads; window.__ADS = ADS;
 window.__carVisual = (c, hi) => carVisual(c, hi); window.__ON = () => ON;
 window.__sim = n => { for (let i = 0; i < n; i++) { if (G.state === 'ended') break; stepGame(C.TICK); } };
 
